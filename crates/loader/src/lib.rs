@@ -147,6 +147,8 @@ fn run() {
    // Unwinding out of a constructor aborts the host, so a bug here costs
    // plugins, not the app.
    match panic::catch_unwind(AssertUnwindSafe(|| {
+      #[cfg(windows)]
+      windows::await_data_dir();
       let home = home();
       #[cfg(target_os = "android")]
       let plugins = unix::read_bundle(&home).map_err(|err| Error::PluginSetup(err.to_string()))?;
@@ -399,7 +401,17 @@ mod unix {
 
 #[cfg(windows)]
 mod windows {
-   use std::env;
+   use std::{
+      env,
+      fs,
+      thread,
+      time::{
+         Duration,
+         Instant,
+      },
+   };
+
+   use super::channel;
 
    /// `DYNAMIC_TIME_ZONE_INFORMATION`.
    #[repr(C)]
@@ -429,6 +441,30 @@ mod windows {
       ("Manitoba Standard Time", "America/Winnipeg"),
       ("Mid-Atlantic Standard Time", "Etc/GMT+2"),
    ];
+
+   /// Waits until Discord locks `app.lock` in the data folder it settled on,
+   /// which took 20 to 100 ms. A channel install's folder may move before that,
+   /// and a home made in the one Discord left is gone on its next start.
+   pub fn await_data_dir() {
+      const ERROR_LOCK_VIOLATION: i32 = 33;
+      const MOST: Duration = Duration::from_secs(5);
+      let Ok(exe) = env::current_exe() else {
+         return;
+      };
+      let started = Instant::now();
+      while let Some(data) = exe.parent().and_then(channel::data_dir) {
+         let read = fs::read(data.join("app.lock"));
+         if read.is_err_and(|err| err.raw_os_error() == Some(ERROR_LOCK_VIOLATION)) {
+            log::info!("data folder: settled in {:?}", started.elapsed());
+            return;
+         }
+         if started.elapsed() > MOST {
+            log::warn!("data folder: Discord locked none in {MOST:?}");
+            return;
+         }
+         thread::sleep(Duration::from_millis(20));
+      }
+   }
 
    /// Sets `TZ`, which Discord's clock reads first, for an [`UNNAMED`] zone.
    pub fn name_timezone() {

@@ -108,6 +108,19 @@ pub fn data_dir(local: &Path, app: &Path) -> PathBuf {
    crate::channel::data_dir(app).unwrap_or_else(|| local.join("DiscordPhoenix"))
 }
 
+/// Moves Sunbird's home after the data folder Discord moved. 0.8.2 made one in
+/// the old folder even then, where this version no longer looks. A home already
+/// in the new folder stays.
+pub fn carry_home(app: &Path) {
+   let (Some(root), Some(data)) = (crate::channel::root(app), crate::channel::data_dir(app)) else {
+      return;
+   };
+   let (old, new) = (root.join("phoenix").join("sunbird"), data.join("sunbird"));
+   if old.is_dir() && !new.exists() {
+      let _ = fs::rename(old, new);
+   }
+}
+
 /// What to save for `app`: its channel install, whose newest build later
 /// starts resolve, else `app` itself.
 pub fn saved_path(app: &Path) -> &Path {
@@ -534,7 +547,36 @@ mod tests {
       assert_eq!(app_in(&new), Some(new.clone()));
       assert_eq!(crate::channel::root(&new), Some(canary.as_path()));
       assert_eq!(saved_path(&new), canary);
-      assert_eq!(data_dir(&local, &new), canary.join("phoenix"));
+      let (old_data, new_data) = (
+         canary.join("phoenix"),
+         local.join("DiscordCanary-PhoenixData"),
+      );
+      // Never the new folder before Discord makes it.
+      assert_eq!(data_dir(&local, &new), old_data);
+      fs::create_dir_all(&old_data).unwrap();
+      assert_eq!(data_dir(&local, &new), old_data);
+      // Nothing to carry until Discord moves.
+      let conf = Path::new("sunbird").join("launcher.conf");
+      fs::create_dir_all(old_data.join("sunbird")).unwrap();
+      fs::write(old_data.join(&conf), "channel=prerelease").unwrap();
+      carry_home(&new);
+      assert!(old_data.join(&conf).is_file());
+      fs::create_dir_all(&new_data).unwrap();
+      assert_eq!(data_dir(&local, &new), new_data);
+      carry_home(&new);
+      assert!(!old_data.join("sunbird").exists());
+      assert_eq!(
+         fs::read_to_string(new_data.join(&conf)).unwrap(),
+         "channel=prerelease"
+      );
+      // Never over a home already there.
+      fs::create_dir_all(old_data.join("sunbird")).unwrap();
+      fs::write(old_data.join(&conf), "channel=stable").unwrap();
+      carry_home(&new);
+      assert_eq!(
+         fs::read_to_string(new_data.join(&conf)).unwrap(),
+         "channel=prerelease"
+      );
       assert_eq!(
          data_dir(&local, &local.join(r"DiscordPhoenix\app")),
          local.join("DiscordPhoenix")

@@ -79,11 +79,12 @@ function Forward-DebugShell {
 function Get-DebugHeaders {
    if (-not $Desktop) { return @{} }
    # The loader writes the token under the running install's data folder:
-   # DiscordPhoenix for the official install, <channel>\phoenix for a Discord
-   # channel install. Take the most recently written, which is the live one.
+   # DiscordPhoenix for the official install, <channel>-PhoenixData (or
+   # <channel>\phoenix before Discord moves it) for a Discord channel install.
+   # Take the most recently written, which is the live one.
    $roots = @("DiscordPhoenix\sunbird")
    foreach ($ch in 'Discord', 'DiscordCanary', 'DiscordPTB', 'DiscordDevelopment') {
-      $roots += "$ch\phoenix\sunbird"
+      $roots += "$ch-PhoenixData\sunbird", "$ch\phoenix\sunbird"
    }
    $tokenFile = $roots |
       ForEach-Object { Join-Path $env:LOCALAPPDATA "$_\debug-shell-token" } |

@@ -1018,6 +1018,8 @@ mod windows {
       let Some(app) = discord_app(&local, &home, asked_app, installing, asked)? else {
          return Ok(());
       };
+      // Before launcher.conf is read from it.
+      crate::discord::carry_home(&app);
       let mut no_runtime = false;
       while args
          .next_if(|arg| arg == "--no-runtime" || arg == "--gate-only")

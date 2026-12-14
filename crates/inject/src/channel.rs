@@ -4,7 +4,8 @@
 //!
 //! Discord's updater unpacks each build into `<root>\phoenix-<version>` beside
 //! `<root>\Update.exe`, and Phoenix keeps that install's data in
-//! `<root>\phoenix` (it sets `LIBDISCORD_DATA_DIR` there when unset).
+//! `<root>-PhoenixData`, where newer builds (Canary 2.0.101441, not Stable
+//! 2.0.101321) move the `<root>\phoenix` that older ones use.
 
 use std::path::{
    Path,
@@ -34,6 +35,18 @@ pub fn root(build: &Path) -> Option<&Path> {
 }
 
 /// Phoenix's data folder for `build`, the parent of Sunbird's home.
+///
+/// The new folder counts only once Discord made it. Sunbird starts first, and
+/// when its home is already in the new folder, Discord sets the old one aside
+/// as `<root>-PhoenixData.unmerged` with the user's data in it.
 pub fn data_dir(build: &Path) -> Option<PathBuf> {
-   root(build).map(|root| root.join("phoenix"))
+   let root = root(build)?;
+   let mut name = root.file_name()?.to_owned();
+   name.push("-PhoenixData");
+   let moved = root.with_file_name(name);
+   Some(if moved.is_dir() {
+      moved
+   } else {
+      root.join("phoenix")
+   })
 }
